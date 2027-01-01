@@ -1553,6 +1553,13 @@ function openOnline(){$('multi').hidden=true;$('menu').style.display='none';$('o
  try{$('nname').value=localStorage.wreckedName||''}catch{}
  loadPeer().catch(()=>msg('Could not reach the connection service. Check your internet.'))}
 let peerLoading=null;
+// Optional relay (TURN) for networks that block direct links. Paste your provider's entries here, e.g.
+// {urls:'turn:HOST:3478',username:'USER',credential:'PASSWORD'}
+const TURN=[];
+if(TURN.length)window.PEER_OPTS={config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},...TURN]}};
+// phones drop the room's server link while the app is in the background (e.g. sharing the code)
+const revive=()=>{if(!document.hidden&&peer&&peer.disconnected&&!peer.destroyed)peer.reconnect()};
+document.addEventListener('visibilitychange',revive);addEventListener('online',revive);
 function loadPeer(){if(window.Peer)return Promise.resolve();return peerLoading??=new Promise((ok,no)=>{const s=document.createElement('script');s.src=PEERJS;s.onload=ok;s.onerror=()=>{peerLoading=null;s.remove();no()};document.head.append(s)})}
 const busy=v=>{$('ncreate').disabled=$('njoin').disabled=v};
 
@@ -1563,7 +1570,7 @@ async function createRoom(){busy(true);msg('Creating your room…');audioInit();
  shutPeer();
  const code=cleanCode([...crypto.getRandomValues(new Uint8Array(12))].map(n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join(''));
  const p=peer=new window.Peer(PREFIX+code,window.PEER_OPTS);
- p.on('open',()=>{if(p!==peer)return;busy(false);isHost=true;roomCode=code;myId=0;nextId=1;gone=[];
+ p.on('open',()=>{if(p!==peer||roomCode===code)return;busy(false);isHost=true;roomCode=code;myId=0;nextId=1;gone=[];
   $('nmenu').hidden=true;roster=[{id:0,name:myName(),...picked($('nchar').value),pts:0}];
   $('ncode').textContent=code;$('nstart').hidden=true;$('nlobby').hidden=false;$('narena').value=ARENA.name;msg('Waiting for friends. You can start at any time.');lobbyList()});
  p.on('connection',c=>{c.on('data',d=>fromGuest(c,d));c.on('close',()=>leave(c));c.on('error',()=>leave(c))});
@@ -1575,11 +1582,17 @@ async function joinRoom(){const code=cleanCode($('ncodein').value);if(code.lengt
  try{await loadPeer()}catch{busy(false);return msg('Could not reach the connection service.')}
  shutPeer();const p=peer=new window.Peer(window.PEER_OPTS);
  const fail=t=>{if(p!==peer)return;clearTimeout(timer);busy(false);shutPeer();msg(t)};
- const timer=setTimeout(()=>fail('No answer. Check the code, or try another network.'),15000);
- p.on('open',()=>{const c=hostConn=p.connect(PREFIX+code,{reliable:true});
+ const NOLINK='Could not link the two devices. Put both on the same Wi-Fi, or try another network.';
+ let tries=0,found=true;
+ const timer=setTimeout(()=>fail(p.open?(found?NOLINK:'No room has that code. Keep the host\u2019s game open on screen.'):'Could not reach the connection service.'),25000);
+ const link=()=>{if(p!==peer)return;found=true;const c=hostConn=p.connect(PREFIX+code,{reliable:true});
   c.on('open',()=>{clearTimeout(timer);isHost=false;roomCode=code;c.send({t:'join',name:myName(),...picked($('nchar').value)})});
-  c.on('data',d=>{if(c===hostConn)fromHost(d)});c.on('close',()=>{if(c===hostConn)hostLost()})});
- p.on('error',e=>{if(!live)fail(e.type=='peer-unavailable'?'No room has that code.':'Connection problem: '+e.type)})}
+  c.on('data',d=>{if(c===hostConn)fromHost(d)});c.on('close',()=>{if(c===hostConn)hostLost()});
+  c.on('error',()=>{if(!live&&c===hostConn)fail(NOLINK)})};
+ p.on('open',()=>{if(!hostConn)link()});
+ p.on('error',e=>{if(p!==peer||live)return;
+  if(e.type=='peer-unavailable'){found=false;hostConn=null;if(++tries<5)return void setTimeout(link,2500);return fail('No room has that code. Keep the host\u2019s game open on screen.')}
+  fail('Connection problem: '+e.type)})}
 
 const post=(c,d)=>{try{if(c.open)c.send(d)}catch{}};
 const everyone=d=>{for(const c of conns.keys())post(c,d)};
