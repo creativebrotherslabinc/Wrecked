@@ -176,6 +176,7 @@ button[aria-pressed=true],.big{background:var(--hot)}
 body:not(.ready){background:#2b2458}
 body:not(.ready) :is(#menu,#hud){visibility:hidden}
 /* splash screen */
+#splash .title{display:none}
 #splash{position:fixed;inset:0;z-index:100;overflow:hidden;background:#2b2458}
 #splash .bg{position:absolute;inset:-30px;width:calc(100% + 60px);height:calc(100% + 60px);object-fit:cover;filter:blur(14px) brightness(.75)}
 #splash .art{position:absolute;inset:0}
@@ -806,7 +807,7 @@ let fxBus,musBus,noiseBuf,amb,ambGain,beat=0,nextNote=0,stepAt=0;const lastFx={}
 function audioInit(){try{actx??=new AudioContext();if(actx.state!='running'&&!document.hidden)actx.resume();if(fxBus)return;
  const bus=v=>{const g=actx.createGain();g.gain.value=v;g.connect(actx.destination);return g};fxBus=bus(AUD.fx?1:0);musBus=bus(AUD.music?1:0);
  noiseBuf=actx.createBuffer(1,actx.sampleRate*2,actx.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=RND()*2-1;
- amb=actx.createBiquadFilter();ambGain=actx.createGain();const n=actx.createBufferSource();n.buffer=noiseBuf;n.loop=true;n.connect(amb).connect(ambGain).connect(musBus);n.start();setInterval(audioTick,80)}catch{}}
+ amb=actx.createBiquadFilter();ambGain=actx.createGain();ambGain.gain.value=0;const n=actx.createBufferSource();n.buffer=noiseBuf;n.loop=true;n.connect(amb).connect(ambGain).connect(musBus);n.start();setInterval(audioTick,80)}catch{}}
 function tone(f,end,d,type='square',vol=.07,at=0,bus=fxBus){if(!actx||!bus)return;const t=actx.currentTime+at,o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,end),t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(bus);o.start(t);o.stop(t+d)}
 function hiss(freq,d,vol=.1,at=0,bus=fxBus){if(!actx||!bus)return;const t=actx.currentTime+at,n=actx.createBufferSource(),q=actx.createBiquadFilter(),g=actx.createGain();n.buffer=noiseBuf;q.type='bandpass';q.frequency.value=freq;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);n.connect(q).connect(g).connect(bus);n.start(t,RND());n.stop(t+d)}
 function sfx(f,d=.12){if(live&&isHost&&events.length<24)events.push(['s',f,d]);if(demo||!actx||state=='preview'||actx.currentTime-(lastFx[f]??-9)<.05)return;lastFx[f]=actx.currentTime;tone(f,f/3,d);if(f<450)hiss(f*4,d*.8,.12)}
